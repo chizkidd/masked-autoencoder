@@ -77,8 +77,8 @@ Hyper-parameters default to the recipe of the chosen `--mode`; every one can be 
 ## Modal runs
 
 `modal_app.py` is a thin execution layer around `train.py` (pinned image, local source packaged
-in, named Volume `masked-autoencoder` mounted at `/vol`, explicit `volume.commit()` at checkpoint
-boundaries and `volume.reload()` before reads). Install the CLI (`pip install modal`) and authenticate
+in, named Volume `masked-autoencoder` mounted at `/vol`, `volume.commit()` every 5 minutes and when the
+run ends, `volume.reload()` before reads). Install the CLI (`pip install modal`) and authenticate
 (`modal token new`), then:
 
 ```bash

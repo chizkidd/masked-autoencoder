@@ -8,8 +8,8 @@ Modes:
     modal run modal_app.py::train --mode pretrain --epochs 200 --time-budget-hours 6
     modal run modal_app.py::evaluate --mode finetune --pretrained /vol/runs/mae/pretrain.pt
 
-Checkpoints are made durable with an explicit volume.commit() at checkpoint boundaries
-(the trainer exits cleanly at its time budget); readers call volume.reload() first.
+Checkpoints are made durable by committing the Volume
+every 5 minutes while a job runs and again when it ends; readers call volume.reload() first.
 """
 
 import os
