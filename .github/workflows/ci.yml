@@ -48,7 +48,7 @@ jobs:
           import sys
           import modal_app
           bad = []
-          for name in ("smoke", "bench", "train", "evaluate", "generate", "compare"):
+          for name in ("smoke", "bench", "train", "evaluate", "generate", "compare", "visualize"):
               fn = getattr(modal_app, name, None)
               if fn is None:
                   continue

@@ -90,6 +90,7 @@ modal run modal_app.py::smoke                        # tiny pretrain, then resum
 modal run modal_app.py::bench    --steps 20           # measured s/step and projected cost
 modal run modal_app.py::train    --mode pretrain --epochs 200 --time-budget-hours 6
 modal run modal_app.py::evaluate --mode finetune --pretrained /vol/runs/mae/pretrain.pt
+modal run modal_app.py::visualize --ratios 0.1,0.5,0.9    # no GPU: reconstructions from the pretrain checkpoint
 # evaluate stops after 3 hours, so the 300-epoch from-scratch baseline goes through train
 modal run modal_app.py::train    --mode scratch --epochs 300 --time-budget-hours 8
 ```

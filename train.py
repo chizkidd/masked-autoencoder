@@ -534,6 +534,8 @@ def visualize(args):
         ema = utils.EMA(model, ckpt["args"].get("ema_decay", 0.9999))
         ema.load_state_dict(ckpt["ema"])
 
+    # pick the images before seeding: loading draws a random number, which gave the first ratio its own mask
+    _SAMPLE_CACHE[id(val_loader)] = next(iter(val_loader))[0][:8].cpu()
     for r in args.viz_mask_ratios:
         path = os.path.join(args.sample_dir, f"recon_mask{int(r * 100)}.png")
         torch.manual_seed(args.seed)
@@ -742,7 +744,19 @@ def run_tests():
                     "--arch", "vit_tiny", "--embed_dim", "32", "--depth", "2", "--num_heads", "4",
                     "--decoder_embed_dim", "32", "--decoder_depth", "1", "--decoder_num_heads", "4",
                     "--num_workers", "0", "--sample_dir", os.path.join(td, "s")]
-            visualize(parse_args(base + ["--checkpoint", pre_path]))
+            states, real_reconstruct = [], Sampler.reconstruct
+
+            def spy(self, model, imgs, mask_ratio=None):
+                states.append(torch.get_rng_state())
+                return real_reconstruct(self, model, imgs, mask_ratio)
+
+            Sampler.reconstruct = spy
+            try:
+                visualize(parse_args(base + ["--checkpoint", pre_path]))
+            finally:
+                Sampler.reconstruct = real_reconstruct
+            assert len(states) == 3 and all(torch.equal(states[0], s) for s in states), \
+                "every mask ratio must draw from the same random state, so masks are nested"
             try:
                 visualize(parse_args(base + ["--checkpoint", ft_path]))
                 raise AssertionError("visualize must reject a non-pretrain checkpoint")

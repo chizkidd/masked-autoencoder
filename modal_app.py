@@ -7,6 +7,7 @@ Modes:
     modal run modal_app.py::bench --steps 20 --mode finetune   # measured s/step and projected cost
     modal run modal_app.py::train --mode pretrain --epochs 200 --time-budget-hours 6
     modal run modal_app.py::evaluate --mode finetune --pretrained /vol/runs/mae/pretrain.pt
+    modal run modal_app.py::visualize                 # no GPU: reconstructions from the pretrain checkpoint
 
 Checkpoints are made durable by committing the Volume
 every 5 minutes while a job runs and again when it ends; readers call volume.reload() first.
@@ -154,3 +155,13 @@ def evaluate(mode: str = "finetune", pretrained: str = f"{VOL_MOUNT}/runs/mae/pr
     _run(cmd, 10800)
     volume.commit()
     return {"checkpoint": f"{run_dir}/{mode}.pt"}
+
+
+@app.function(image=image, volumes={VOL_MOUNT: volume}, cpu=4.0, memory=8192, timeout=1800, env=CACHE_ENV)
+def visualize(checkpoint: str = f"{VOL_MOUNT}/runs/mae/pretrain.pt", ratios: str = "0.5,0.75,0.9"):
+    volume.reload()
+    out = f"{os.path.dirname(checkpoint)}/viz_ratios"
+    _run([sys.executable, "train.py", "--mode", "visualize", "--checkpoint", checkpoint, "--viz_mask_ratios", ratios,
+          "--sample_dir", out, "--data_root", f"{VOL_MOUNT}/data"], 1500)
+    volume.commit()
+    return {"sample_dir": out}
