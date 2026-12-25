@@ -21,6 +21,7 @@ One script, four recipes taken from the paper's appendix:
 import argparse
 import math
 import os
+import random
 import sys
 import time
 from contextlib import nullcontext
@@ -427,6 +428,9 @@ def train(args):
             torch.set_rng_state(ckpt["rng"].cpu())  # map_location=device moved it to the GPU
         if ckpt.get("cuda_rng") is not None and torch.cuda.is_available():
             torch.cuda.set_rng_state_all([s.cpu() for s in ckpt["cuda_rng"]])
+        if ckpt.get("py_rng") is not None:  # mixup / cutmix draw from python's and numpy's generators
+            random.setstate(ckpt["py_rng"])
+            np.random.set_state(ckpt["np_rng"])
         start_epoch, global_step = ckpt["epoch"], ckpt["step"]
         print(f"resumed from {args.checkpoint} at epoch {start_epoch}")
         saved_total = (ckpt.get("args") or {}).get("epochs")
@@ -442,6 +446,7 @@ def train(args):
             utils.atomic_save({"model": model.state_dict(), "optimizer": optimizer.state_dict(),
                                "ema": ema.state_dict() if ema else None, "epoch": epoch,
                                "step": global_step, "args": vars(args), "rng": torch.get_rng_state(),
+                               "py_rng": random.getstate(), "np_rng": np.random.get_state(),
                                "cuda_rng": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None},
                               args.checkpoint)
 
@@ -792,6 +797,19 @@ def run_tests():
         with _cl.redirect_stdout(_buf):
             train(parse_args(_base + ["--epochs", "2"]))
         assert "re-derived" in _buf.getvalue(), "changed --epochs on resume must warn"
+
+        # 20. stopping and resuming gives the same losses as an uninterrupted run, mixup/cutmix draws included
+        def _losses(ck, *extra):
+            return [r["loss"] for r in train(parse_args([
+                "--mode", "scratch", "--dataset", "fake", "--arch", "vit_tiny", "--patch_size", "8", "--depth", "2",
+                "--decoder_depth", "1", "--batch_size", "64", "--num_workers", "0", "--amp", "none", "--epochs", "3",
+                "--warmup_epochs", "1", "--limit_batches", "3", "--eval_every", "0", "--metrics_csv", "",
+                "--checkpoint", os.path.join(_dd, ck), *extra]))["metrics"]]
+        _whole = _losses("whole.pt")
+        _split = _losses("split.pt", "--time_budget_hours", "1e-9")  # stops after epoch 1
+        assert len(_split) == 1, _split
+        _split += _losses("split.pt")
+        assert _whole == _split, f"resume is not exact: {_whole} vs {_split}"
 
         # 17b. run metadata files are written and parse back
         import json as _json, tempfile as _tf

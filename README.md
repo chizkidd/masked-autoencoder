@@ -8,7 +8,7 @@ A PyTorch implementation of [Masked Autoencoders Are Scalable Vision Learners](h
 | Encoder / decoder | ViT-Base (768 dims, 12 blocks, 12 heads) and an 8-block, 512-dim, 16-head decoder; 111M params in total (checked by `--test`). `--arch vit_small / vit_tiny` for smaller runs | Sec. 3 and 4, App. A.1 |
 | Asymmetric design | encoder sees only the 25% visible patches, mask tokens enter after the encoder, class token, fixed 2D sin-cos position embeddings, Xavier init, LayerNorm eps 1e-6 | Sec. 3 |
 | Objective | MSE on masked patches only, per-patch normalized targets (`--norm_pix_loss 1`), 75% masking | Sec. 3, 4 |
-| Pre-training recipe | AdamW (0.9, 0.95), wd 0.05 (not on bias / norm / tokens), `lr = 1.5e-4 * batch / 256`, cosine schedule, warmup 5% of epochs, RandomResizedCrop(0.2 to 1) + flip | App. A.1, Tab. 8 |
+| Pre-training recipe | AdamW (0.9, 0.95), wd 0.05 (not on bias / norm), `lr = 1.5e-4 * batch / 256`, cosine schedule, warmup 5% of epochs, RandomResizedCrop(0.2 to 1) + flip | App. A.1, Tab. 8 |
 | Fine-tuning recipe | avg-pool head + LayerNorm, **layer-wise lr decay 0.65**, drop path 0.1, mixup 0.8, cutmix 1.0, label smoothing 0.1, RandAugment(9), random erasing 0.25, AdamW (0.9, 0.999) wd 0.05, `blr 5e-4`, warmup 5 | App. A.1, Tab. 9; `blr` and layer decay follow the authors' released `FINETUNE.md` for ViT-B (the appendix lists 1e-3 and 0.75) |
 | Linear probing | frozen encoder, class token, BatchNorm(affine=False) + Linear, **LARS**, `blr 0.1`, wd 0, no mixup | App. A.1, Tab. 10 |
 | Supervised baseline | same ViT from scratch: `blr 1e-4`, wd 0.3, 300 epochs, fine-tuning augmentations | App. A.2, Tab. 11 (two differences below) |
@@ -18,6 +18,8 @@ A PyTorch implementation of [Masked Autoencoders Are Scalable Vision Learners](h
 - **Scale.** CIFAR 32x32 images with 4x4 patches (64 tokens) instead of ImageNet 224x224 with 16x16 patches (196 tokens). Pre-training defaults to 200 epochs instead of 800, at batch 256 instead of 4096.
 - Every mode runs at batch 256 (the paper uses 4096 for pre-training, 1024 for fine-tuning, 16384 for linear probing and 4096 from scratch), with the learning rate scaled to match.
 - The from-scratch baseline uses AdamW betas (0.9, 0.999) and no weight averaging. Table 11 lists (0.9, 0.95) and an EMA of 0.9999 (`--ema` turns averaging on; beta2 is fixed per mode). The reported 92.8% was measured without either.
+- Pre-training applies no weight decay to the class and mask tokens. The official code decays both there, and exempts the class token only in fine-tuning.
+- Fine-tuning anneals the learning rate to 0; the official script stops at 1e-6 (`--min_lr 1e-6` matches it).
 - RandAugment is torchvision's `RandAugment(2, 9)` rather than timm's `rand-m9-mstd0.5-inc1`, and the same recipe values are used at 32px, where `RandomResizedCrop(0.08)` is aggressive. Tune `--min_crop_scale` if fine-tuning underperforms.
 - bf16 autocast on GPU (the official code uses fp16 AMP).
 

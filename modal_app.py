@@ -1,4 +1,4 @@
-"""Modal execution layer for masked-autoencoder — a thin wrapper around ``train.py``.
+"""Modal execution layer for masked-autoencoder: a thin wrapper around ``train.py``.
 
 Modes:
 
@@ -120,15 +120,15 @@ def bench(steps: int = 20, mode: str = "pretrain"):
 
 
 @app.function(image=image, volumes={VOL_MOUNT: volume}, gpu=GPU, timeout=86400, env=CACHE_ENV)
-def train(mode: str = "pretrain", epochs: int = 200, dataset: str = "cifar10",
+def train(mode: str = "pretrain", epochs: int = 0, dataset: str = "cifar10",
           time_budget_hours: float = 6.0, pretrained: str = ""):
     run_dir = f"{VOL_MOUNT}/runs/mae"
-    extra = []
+    extra = ["--epochs", str(epochs)] if epochs else []  # 0: train.py's recipe default for the mode
     if mode in ("finetune", "linprobe"):
         if not pretrained:
             raise ValueError(f"mode {mode!r} needs pretrained=<path to a pretrain checkpoint>")
-        extra = ["--pretrained", pretrained]
-    _run([sys.executable, "train.py", "--mode", mode, "--dataset", dataset, "--epochs", str(epochs), *extra,
+        extra += ["--pretrained", pretrained]
+    _run([sys.executable, "train.py", "--mode", mode, "--dataset", dataset, *extra,
           "--sample_every", "25", "--time_budget_hours", str(time_budget_hours),
           "--checkpoint", f"{run_dir}/{mode}.pt", "--sample_dir", f"{run_dir}/samples",
           "--metrics_csv", f"{run_dir}/{mode}.csv", "--data_root", f"{VOL_MOUNT}/data"],
@@ -140,13 +140,15 @@ def train(mode: str = "pretrain", epochs: int = 200, dataset: str = "cifar10",
 
 
 @app.function(image=image, volumes={VOL_MOUNT: volume}, gpu=GPU, timeout=14400, env=CACHE_ENV)
-def evaluate(mode: str = "finetune", pretrained: str = f"{VOL_MOUNT}/runs/mae/pretrain.pt", epochs: int = 100,
+def evaluate(mode: str = "finetune", pretrained: str = f"{VOL_MOUNT}/runs/mae/pretrain.pt", epochs: int = 0,
              dataset: str = "cifar10"):
     volume.reload()
     run_dir = f"{VOL_MOUNT}/runs/mae"
-    cmd = [sys.executable, "train.py", "--mode", mode, "--epochs", str(epochs),
+    cmd = [sys.executable, "train.py", "--mode", mode,
            "--dataset", dataset, "--checkpoint", f"{run_dir}/{mode}.pt", "--metrics_csv", f"{run_dir}/{mode}.csv",
            "--data_root", f"{VOL_MOUNT}/data"]
+    if epochs:  # 0: train.py's recipe default for the mode
+        cmd += ["--epochs", str(epochs)]
     if mode in ("finetune", "linprobe"):
         cmd += ["--pretrained", pretrained]
     _run(cmd, 10800)
