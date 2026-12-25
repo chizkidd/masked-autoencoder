@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies (CPU PyTorch)
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Built-in correctness checks
+        run: python train.py --test
+
+      - name: Smoke run of every mode (synthetic data, tiny model)
+        run: |
+          TINY="--dataset fake --arch vit_tiny --patch_size 8 --depth 2 --decoder_depth 1 --batch_size 64 --num_workers 0 --amp none --warmup_epochs 1"
+          python train.py --mode pretrain $TINY --epochs 2 --eval_every 1 --sample_every 1 \
+            --checkpoint runs/pre.pt --sample_dir runs/samples --metrics_csv runs/pre.csv
+          # resume: continues from epoch 2 up to 3
+          python train.py --mode pretrain $TINY --epochs 3 --eval_every 0 --sample_every 0 \
+            --checkpoint runs/pre.pt --metrics_csv runs/pre.csv
+          python train.py --mode finetune $TINY --epochs 1 --pretrained runs/pre.pt --checkpoint runs/ft.pt --metrics_csv runs/ft.csv
+          python train.py --mode linprobe $TINY --epochs 1 --pretrained runs/pre.pt --checkpoint runs/lp.pt --metrics_csv runs/lp.csv
+          python train.py --mode scratch $TINY --epochs 1 --checkpoint runs/sc.pt --metrics_csv runs/sc.csv
+          python train.py --mode visualize $TINY --checkpoint runs/pre.pt --sample_dir runs/samples
+          test -f runs/samples/recon_epoch0001.png && test -f runs/samples/recon_mask75.png
+
+      - name: Modal layer imports and signatures (starts nothing)
+        run: |
+          pip install modal
+          python - <<'PY'
+          import inspect
+          import sys
+          import modal_app
+          bad = []
+          for name in ("smoke", "bench", "train", "evaluate", "generate", "compare"):
+              fn = getattr(modal_app, name, None)
+              if fn is None:
+                  continue
+              for pname, prm in inspect.signature(fn._raw_f_).parameters.items():
+                  if prm.annotation is inspect.Parameter.empty:
+                      bad.append(f"{name}.{pname}")
+          assert not bad, f"unannotated Modal parameters (CLI would show ANY): {bad}"
+          assert not hasattr(modal_app, "main"), "kwargs-only main entrypoint must not return"
+          # preflight's return value is unpickled on the caller's machine, which has no torch installed
+          from unittest.mock import MagicMock
+          for dep in ("torch_fidelity", "torchvision", "tiktoken", "transformers", "bitsandbytes"):
+              sys.modules[dep] = MagicMock(__version__="0")
+          modal_app.volume = MagicMock()
+          out = modal_app.preflight._raw_f_()
+          odd = {k: type(v).__name__ for k, v in out.items() if type(v) not in (str, bool, int, float)}
+          assert not odd, f"preflight must return plain Python types, got {odd}"
+          print("modal_app OK")
+          PY
