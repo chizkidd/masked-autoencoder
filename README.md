@@ -47,6 +47,8 @@ Rows: original, masked input (75%), reconstruction, for validation images after 
 
 ![Reconstructions](figures/reconstructions.png)
 
+`results/recon_mask10.png` to `results/recon_mask90.png` show the same eight images with 10% to 90% of the patches hidden, in the same layout at original size. All come from the one model pretrained at 75% masking, and a patch hidden at one ratio stays hidden at every higher one.
+
 Random masking at different ratios (no model).
 
 ![Masking](figures/masking.png)
@@ -109,7 +111,7 @@ masked-autoencoder/
 ├── utils.py          # paths, seeding, EMA, param groups (layer decay), LARS, mixup/cutmix, CSV, atomic save
 ├── plot_results.py   # redraws the result figures from results/
 ├── figures.py        # draws the masking figure (no model needed)
-├── results/          # per-epoch CSVs and the final reconstruction grid
+├── results/          # per-epoch CSVs, the final reconstruction grid, and grids at nine mask ratios
 ├── figures/          # images shown above
 ├── requirements.txt
 └── .github/workflows/ci.yml
